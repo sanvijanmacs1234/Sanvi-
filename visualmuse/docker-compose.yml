@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  # Backend API
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: visualmuse-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - STABILITY_API_KEY=${STABILITY_API_KEY}
+      - DATABASE_URL=postgresql://visualmuse_user:visualmuse_pass@db:5432/visualmuse_db
+      - DEBUG=True
+      - CORS_ORIGINS=["http://localhost:3000"]
+    depends_on:
+      - db
+    volumes:
+      - ./:/app
+      - generated_images:/app/generated_images
+    networks:
+      - visualmuse-network
+    command: python app.py
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: visualmuse-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000/api
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - visualmuse-network
+    command: npm start
+
+  # PostgreSQL Database
+  db:
+    image: postgres:16-alpine
+    container_name: visualmuse-db
+    environment:
+      - POSTGRES_USER=visualmuse_user
+      - POSTGRES_PASSWORD=visualmuse_pass
+      - POSTGRES_DB=visualmuse_db
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks:
+      - visualmuse-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U visualmuse_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  db_data:
+  generated_images:
+
+networks:
+  visualmuse-network:
+    driver: bridge
